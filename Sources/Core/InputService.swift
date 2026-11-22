@@ -52,46 +52,44 @@ public struct InputService {
         let isRobloxAlreadyFrontmost = frontmost?.bundleIdentifier == "com.roblox.RobloxPlayer"
         let savedCursor = CGEvent(source: nil)?.location ?? .zero
         
-        // 1. Activate Roblox and wait until WindowServer confirms it is actively focused (up to 300ms)
+        // 1. Activate Roblox and verify it is genuinely frontmost
         if !isRobloxAlreadyFrontmost {
-            if let robloxApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").first {
-                robloxApp.activate()
-                let start = Date()
-                while !robloxApp.isActive && Date().timeIntervalSince(start) < 0.3 {
-                    usleep(15_000)
-                }
-            }
+            WindowService.activateRoblox()
         }
+        
+        // Dwell pause so WindowServer delivers keyboard/event focus to Roblox
+        usleep(100_000)
         
         // 2. Warp hardware cursor to target point with jitter
         CGWarpMouseCursorPosition(targetPoint)
         
-        // 3. Click 1: Focus click to confirm active window focus in AppKit
+        // 3. Focus click to ensure the in-game canvas receives event responder focus
         if let down1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: targetPoint, mouseButton: .left),
            let up1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: targetPoint, mouseButton: .left) {
             down1.post(tap: .cghidEventTap)
-            usleep(40_000)
+            usleep(50_000)
             up1.post(tap: .cghidEventTap)
         }
         
-        // Dwell pause so Roblox window and frame update
+        // Dwell pause so Roblox updates active frame
         usleep(80_000)
         
         // 4. Send Spacebar key event (jump) to reset Roblox idle timer
-        if let spaceDown = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: true),
+        if let spaceDown = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: true),    
            let spaceUp = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: false) {
             spaceDown.post(tap: .cghidEventTap)
-            usleep(40_000)
+            usleep(60_000)
             spaceUp.post(tap: .cghidEventTap)
         }
         
-        // Allow game engine to process input before focus restore
-        usleep(80_000)
+        // Allow game engine to process jump before focus restore
+        usleep(200_000)
         
         // 5. Restore previous application focus and hardware cursor position
-        if !isRobloxAlreadyFrontmost {
+        if !isRobloxAlreadyFrontmost, let prev = frontmost {
             CGWarpMouseCursorPosition(savedCursor)
-            frontmost?.activate()
+            let restoreScript = "tell application \"System Events\" to set frontmost of (first process whose unix id is \(prev.processIdentifier)) to true"
+            NSAppleScript(source: restoreScript)?.executeAndReturnError(nil)
         }
         
         logger?("\(WindowService.logTimestamp()) [Anti-AFK] Keep-alive signal (Focus Click + Space) sent at (\(Int(targetPoint.x)), \(Int(targetPoint.y))) with verified focus & restore.")

@@ -72,25 +72,35 @@ public struct WindowService {
         return nil
     }
     
-    public static func activateRoblox() {
+    @discardableResult
+    public static func activateRoblox() -> Bool {
         if let robloxApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").first {
             robloxApp.activate(options: [.activateAllWindows])
-            usleep(250_000)
-            return
         }
         
-        for app in NSWorkspace.shared.runningApplications {
-            if app.bundleIdentifier == "com.roblox.RobloxPlayer" || app.localizedName == "Roblox" {
-                app.activate(options: [.activateAllWindows])
-                usleep(250_000)
-                return
-            }
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.roblox.RobloxPlayer" {
+            return true
         }
         
-        let script = "tell application id \"com.roblox.RobloxPlayer\" to activate"
+        // System Events reliably raises Roblox to the front across all macOS versions
+        let script = """
+        tell application "System Events"
+            if exists (process "RobloxPlayer") then
+                set frontmost of process "RobloxPlayer" to true
+            end if
+        end tell
+        """
         var error: NSDictionary?
         NSAppleScript(source: script)?.executeAndReturnError(&error)
-        usleep(300_000)
+        
+        let start = Date()
+        while Date().timeIntervalSince(start) < 0.4 {
+            if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.roblox.RobloxPlayer" {
+                return true
+            }
+            usleep(20_000)
+        }
+        return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.roblox.RobloxPlayer"
     }
     
     public static func unminimizeRobloxIfNeeded() {

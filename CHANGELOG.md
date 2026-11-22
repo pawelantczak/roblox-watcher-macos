@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Reliable Background Anti-AFK Focus**: Fixed an issue on newer macOS versions where the character jump signal was not delivered because background focus requests were ignored while other apps were active. Focus is now reliably transferred to Roblox to perform the keep-alive jump before immediately restoring your previous app.
+
 ---
 
 ## [1.4.0] - 2026-11-22
