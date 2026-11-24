@@ -16,7 +16,8 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
     - `Classifier.swift`: OCR text filtering (`WatcherClassifier`) and `WatcherUtils`.
     - `WindowService.swift`: Window discovery, placeId parsing, and activation.
     - `VisionService.swift`: Screen capture and on-device Apple Vision OCR.
-    - `IconTracerService.swift`: Computer vision cartoon border (`UIStroke`) tracing and exact geometric centroid resolution.
+    - `MenuGridService.swift`: Generic 2D left-sidebar menu icon grid inference and multi-edge/color cell extraction.
+    - `IconTracerService.swift`: Grid-snapped and bounded tinted-stroke (`UIStroke`) icon tracing with row/column gap isolation.
     - `InputService.swift`: Synthetic mouse events, hardware warping, and Anti-AFK engine.
     - `GameService.swift`: Game relaunching and event area navigation workflows.
     - `StorageService.swift`: Deterministic JSON persistence, structured JSONL log persistence with base64 event crop embedding, and version resolution.
@@ -49,7 +50,7 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
    - Filters out non-fatal notification toasts (such as "You've disconnected from Voice Chat") using configurable `ignorePhrases`.
 2. **Reconnection & Teleport**:
    - Dispatches synthesized mouse events via dual-layer window activation (`NSRunningApplication.activate` by bundle ID `com.roblox.RobloxPlayer` + AppleScript fallback).
-   - Dynamically traces the exact cartoon outline (`UIStroke`) of the event graphic directly above the recognized event label using real-time CoreGraphics pixel analysis (`IconTracerService`), utilizing column gap isolation to separate adjacent buttons (e.g. side-by-side "Turkey Hunt" and "Leagues" on wide screens) and centering event log crops on the full icon.
+   - Infers the exact 2D left-sidebar menu grid (`MenuGridService`) from clean dark-outlined anchor icons and snaps `IconTracerService` to the isolated grid cell directly above the recognized label (with bounded tinted-stroke + row/column gap fallback), preventing upward spillover into adjacent icons (e.g. Shopping Basket) and cropping event log thumbnails to the true icon bounding box (`VisionService.cropBase64`).
    - Utilizes focused 4x super-sampled scanning on the left 20% sidebar and fuzzy token matching with Levenshtein edit distance to tolerate stylized font OCR misreadings (e.g. "Turkcy" or "Hung"), guaranteeing button detection on low-resolution windows.
    - Scans and verifies user-configured target event keywords (e.g. `turkey hunt`, `pumpkin tycoon`) on the left UI panel before clicking; evaluates keywords without commas as unified phrases across single-line or vertically clustered multi-line buttons to eliminate banner false-positives (e.g. "The Turkey"), clears cached event coordinates when absent inside the event, and never falls back to unverified coordinates or arbitrary hardcoded pixels.
 3. **Seamless Anti-AFK Keep-Alive**:

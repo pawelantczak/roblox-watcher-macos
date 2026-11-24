@@ -522,6 +522,63 @@ func testIconTracerService() {
     }
 }
 
+func testMenuGridExtraction() {
+    print("▶ Running: testMenuGridExtraction")
+    let w = 1000
+    let h = 800
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    var pixels = [UInt8](repeating: 245, count: w * h * 4)
+
+    func drawIcon(x0: Int, y0: Int, size: Int, borderR: UInt8, borderG: UInt8, borderB: UInt8, fillR: UInt8, fillG: UInt8, fillB: UInt8) {
+        for y in y0..<(y0 + size) {
+            for x in x0..<(x0 + size) {
+                let isBorder = (x < x0 + 3 || x >= x0 + size - 3 || y < y0 + 3 || y >= y0 + size - 3)
+                let off = (y * w + x) * 4
+                pixels[off] = isBorder ? borderR : fillR
+                pixels[off + 1] = isBorder ? borderG : fillG
+                pixels[off + 2] = isBorder ? borderB : fillB
+                pixels[off + 3] = 255
+            }
+        }
+    }
+
+    // 2 columns x 3 rows of icons: 4 dark-outlined anchors + 1 orange-outlined event icon at row 2 col 1
+    let cols = [30, 100]
+    let rows = [140, 220, 300]
+    let iconSize = 54
+    for (rIdx, ry) in rows.enumerated() {
+        for (cIdx, cx) in cols.enumerated() {
+            if rIdx == 2 && cIdx == 1 {
+                // Orange/crimson outline (non-black) directly below row 1 col 1
+                drawIcon(x0: cx, y0: ry, size: iconSize, borderR: 180, borderG: 50, borderB: 20, fillR: 255, fillG: 140, fillB: 30)
+            } else {
+                drawIcon(x0: cx, y0: ry, size: iconSize, borderR: 15, borderG: 15, borderB: 15, fillR: 40, fillG: 180, fillB: 255)
+            }
+        }
+    }
+
+    guard let ctx = CGContext(
+        data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+        space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ), let img = ctx.makeImage() else {
+        assertTrue(false, "Failed to create synthetic grid image")
+        return
+    }
+
+    let icons = MenuGridService.extractLeftMenuIcons(in: img)
+    assertEqual(icons.count, 6)
+
+    // Label directly below row 2 col 1 icon (y=300..354 in top-left px -> Vision maxY = 1 - 360/800 = 0.55)
+    let labelVisionBox = CGRect(x: 0.095, y: 0.525, width: 0.064, height: 0.025)
+    let traced = IconTracerService.traceIconBounds(in: img, textBoundingBox: labelVisionBox)
+    assertTrue(traced != nil, "Expected grid-snapped trace for orange-outlined event icon")
+    if let traced = traced {
+        // Center of row 2 col 1 icon: x = 127/1000 = 0.127, y = 1 - 327/800 = 0.591
+        assertTrue(abs(traced.center.x - 0.127) < 0.015, "Expected X center ~0.127, got \(traced.center.x)")
+        assertTrue(abs(traced.center.y - 0.591) < 0.015, "Expected Y center ~0.591 (no upward spillover), got \(traced.center.y)")
+    }
+}
+
 // MARK: - Main Test Runner Execution
 
 @main
@@ -539,6 +596,7 @@ struct TestRunner {
         testEventTargetDetectionBoundingBox()
         testFuzzyOcrMatching()
         testIconTracerService()
+        testMenuGridExtraction()
         testPlaceIdParsing()
         testAntiAfkCountdownFormatting()
         testSingleInstanceKernelLock()

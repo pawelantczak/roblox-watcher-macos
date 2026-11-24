@@ -155,9 +155,17 @@ public struct VisionService {
     }
     
     public static func cropBase64(from image: CGImage, boundingBox: CGRect) -> String? {
-        let localX = Double(boundingBox.midX) * Double(image.width)
-        let localY = (1.0 - Double(boundingBox.midY)) * Double(image.height)
-        let cropRect = CGRect(x: max(0, localX - 60), y: max(0, localY - 60), width: 120, height: 120)
+        let imgW = Double(image.width)
+        let imgH = Double(image.height)
+        let boxW = max(32.0, Double(boundingBox.width) * imgW)
+        let boxH = max(32.0, Double(boundingBox.height) * imgH)
+        let padX = max(4.0, boxW * 0.06)
+        let padY = max(4.0, boxH * 0.06)
+        let x0 = max(0.0, Double(boundingBox.minX) * imgW - padX)
+        let y0 = max(0.0, (1.0 - Double(boundingBox.maxY)) * imgH - padY)
+        let cropW = min(imgW - x0, boxW + padX * 2.0)
+        let cropH = min(imgH - y0, boxH + padY * 2.0)
+        let cropRect = CGRect(x: x0, y: y0, width: max(1.0, cropW), height: max(1.0, cropH))
         guard let cropped = image.cropping(to: cropRect) else { return nil }
         let rep = NSBitmapImageRep(cgImage: cropped)
         return rep.representation(using: .png, properties: [:])?.base64EncodedString()
