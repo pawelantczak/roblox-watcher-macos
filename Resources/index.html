@@ -535,12 +535,14 @@
       setTimeout(() => { resetStatsBtn.innerText = 'Reset counter to 0'; }, 2000);
     });
 
+    let lastToggleTs = 0;
     toggleWatcherBtn.addEventListener('click', () => {
-      if (isRunning) {
-        sendNative({ action: 'stop' });
-      } else {
-        sendNative({ action: 'start' });
-      }
+      const now = Date.now();
+      if (now - lastToggleTs < 350) return;
+      lastToggleTs = now;
+      const nextRunning = !isRunning;
+      applyRunningVisualState(nextRunning);
+      sendNative({ action: nextRunning ? 'start' : 'stop' });
     });
 
     testTeleportBtn.addEventListener('click', () => {
@@ -677,9 +679,8 @@
       }
     });
 
-    // Native Callback: Update UI State
-    window.updateUIState = function(data) {
-      isRunning = data.running;
+    function applyRunningVisualState(running) {
+      isRunning = running;
 
       // Dynamic Favicon Matching Menubar Status Icon
       const favicon = document.getElementById('dynamicFavicon');
@@ -713,6 +714,13 @@
         if (pulseDot) pulseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-600';
         if (pulseBadge) pulseBadge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-950 border border-slate-800 text-slate-500 text-xs font-mono transition-all';
         if (pulseLabel) pulseLabel.innerText = 'Inactive';
+      }
+    }
+
+    // Native Callback: Update UI State
+    window.updateUIState = function(data) {
+      if (Date.now() - lastToggleTs >= 350) {
+        applyRunningVisualState(data.running);
       }
 
       restartsCount.innerText = data.restarts ?? 0;

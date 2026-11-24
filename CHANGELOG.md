@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Instant Start / Stop UI Responsiveness**: Fixed lag when clicking the Start or Stop button by moving background status checks off the user interface thread and adding instant button state updates with accidental double-click protection.
 - **Exact Left-Menu Icon Extraction & Cropping**: Fixed an issue where event icon detection and logged thumbnails bled upward into the icon above (such as the shopping basket) and clipped the bottom of the target icon. The watcher now automatically maps the full left-menu icon grid to isolate every button cleanly—even icons with colored borders—and frames saved icon thumbnails accurately around the entire graphic.
 - **Reliable Background Anti-AFK Focus**: Fixed an issue on newer macOS versions where the character jump signal was not delivered because background focus requests were ignored while other apps were active. Focus is now reliably transferred to Roblox to perform the keep-alive jump before immediately restoring your previous app.
 

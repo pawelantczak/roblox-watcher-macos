@@ -16,9 +16,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public var toggleWatcherMenuItem: NSMenuItem!
     public var showWindowMenuItem: NSMenuItem!
     
-    // Thumbnail Caching
+    // Thumbnail Caching & Async Sync
     private var lastThumbnailModDate: Date? = nil
     private var cachedThumbnailBase64: String? = nil
+    private let uiSyncQueue = DispatchQueue(label: "com.robloxwatcher.uisync", qos: .userInitiated)
     
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let windowWidth: CGFloat = 1040
@@ -88,7 +89,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         
-        // Periodic UI Sync
+        // Instant state push on start/stop + periodic UI Sync
+        WatcherManager.shared.onStateChanged = { [weak self] in self?.syncUIState() }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.syncUIState()
         }
@@ -164,65 +166,67 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     
     public func syncUIState() {
-        let mgr = WatcherManager.shared
-        let robloxInfo = WindowService.findRobloxProcess()
-        let screenshotURL = StorageService.getScreenshotFileURL()
-        let fileAttrs = try? FileManager.default.attributesOfItem(atPath: screenshotURL.path)
-        let currentModDate = fileAttrs?[.modificationDate] as? Date
-        if currentModDate != lastThumbnailModDate || cachedThumbnailBase64 == nil {
-            cachedThumbnailBase64 = VisionService.createThumbnailBase64(from: screenshotURL, maxDimension: 960)
-            lastThumbnailModDate = currentModDate
-        }
-        let base64Img = cachedThumbnailBase64
-        
-        var liveCoords: [String: Int]? = nil
-        if let norm = mgr.latestEventNormalizedCoords, let win = WindowService.findRobloxWindow() {
-            let liveX = Int(win.bounds.origin.x + (norm.x * win.bounds.width))
-            let liveY = Int(win.bounds.origin.y + (norm.y * win.bounds.height))
-            liveCoords = ["x": liveX, "y": liveY]
-        }
-        
-        var antiAfkSecondsRemaining: Int = 0
-        if mgr.isRunning && mgr.config.antiAfkEnabled {
-            let elapsed = Date().timeIntervalSince(mgr.lastAntiAfkClickTimestamp)
-            antiAfkSecondsRemaining = max(0, Int(mgr.config.antiAfkIntervalSeconds - elapsed))
-        }
-        
-        let updater = UpdateService.shared
-        let state: [String: Any] = [
-            "running": mgr.isRunning,
-            "robloxPid": robloxInfo?.pid as Any,
-            "placeId": (robloxInfo?.placeId ?? mgr.config.placeId) as Any,
-            "restarts": mgr.sessionRestarts,
-            "totalRestarts": mgr.stats.totalGameRestarts,
-            "logs": mgr.getRecentLogs(),
-            "screenshotBase64": base64Img as Any,
-            "autoTeleportToEvent": mgr.config.autoTeleportToEvent,
-            "antiAfkEnabled": mgr.config.antiAfkEnabled,
-            "antiAfkCountdown": antiAfkSecondsRemaining,
-            "antiAfkIntervalMinutes": Int(round(mgr.config.antiAfkIntervalSeconds / 60.0)),
-            "eventKeywords": mgr.config.eventTargetKeywords,
-            "eventIconBase64": mgr.latestEventCropBase64 as Any,
-            "eventCoords": liveCoords as Any,
-            "eventMatchedText": mgr.latestEventMatchedText as Any,
-            "appVersion": StorageService.getAppVersion(),
-            "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
-            "accessibilityGranted": AXIsProcessTrusted(),
-            "updateAvailable": updater.isUpdateAvailable,
-            "latestVersion": updater.latestVersion as Any,
-            "releaseUrl": updater.releaseUrl as Any,
-            "remoteUrl": ((mgr.config.webServerEnabled && WebServerService.shared.isRunning) ? WebServerService.getLocalIP().map { "http://\($0):\(mgr.config.webServerPort)" } : nil) as Any
-        ]
-        
-        if let jsonData = try? JSONSerialization.data(withJSONObject: state, options: []),
-           let jsonStr = String(data: jsonData, encoding: .utf8) {
-            WebServerService.shared.broadcastState(jsonStr)
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.updateStatusBarIcon(isActive: mgr.isRunning)
-                self.statusMenuItem.title = mgr.isRunning ? "Status: Active (PID \(robloxInfo?.pid ?? 0))" : "Status: Stopped"
-                self.toggleWatcherMenuItem.title = mgr.isRunning ? "Stop Watcher" : "Start Watcher"
-                self.webView.evaluateJavaScript("window.updateUIState(\(jsonStr));", completionHandler: nil)
+        uiSyncQueue.async { [weak self] in
+            guard let self = self else { return }
+            let mgr = WatcherManager.shared
+            let robloxInfo = WindowService.findRobloxProcess()
+            let screenshotURL = StorageService.getScreenshotFileURL()
+            let fileAttrs = try? FileManager.default.attributesOfItem(atPath: screenshotURL.path)
+            let currentModDate = fileAttrs?[.modificationDate] as? Date
+            if currentModDate != self.lastThumbnailModDate || self.cachedThumbnailBase64 == nil {
+                self.cachedThumbnailBase64 = VisionService.createThumbnailBase64(from: screenshotURL, maxDimension: 960)
+                self.lastThumbnailModDate = currentModDate
+            }
+            let base64Img = self.cachedThumbnailBase64
+            
+            var liveCoords: [String: Int]? = nil
+            if let norm = mgr.latestEventNormalizedCoords, let win = WindowService.findRobloxWindow() {
+                liveCoords = [
+                    "x": Int(win.bounds.origin.x + (norm.x * win.bounds.width)),
+                    "y": Int(win.bounds.origin.y + (norm.y * win.bounds.height))
+                ]
+            }
+            
+            let antiAfkRemaining: Int = (mgr.isRunning && mgr.config.antiAfkEnabled)
+                ? max(0, Int(mgr.config.antiAfkIntervalSeconds - Date().timeIntervalSince(mgr.lastAntiAfkClickTimestamp)))
+                : 0
+            
+            let updater = UpdateService.shared
+            let state: [String: Any] = [
+                "running": mgr.isRunning,
+                "robloxPid": robloxInfo?.pid as Any,
+                "placeId": (robloxInfo?.placeId ?? mgr.config.placeId) as Any,
+                "restarts": mgr.sessionRestarts,
+                "totalRestarts": mgr.stats.totalGameRestarts,
+                "logs": mgr.getRecentLogs(),
+                "screenshotBase64": base64Img as Any,
+                "autoTeleportToEvent": mgr.config.autoTeleportToEvent,
+                "antiAfkEnabled": mgr.config.antiAfkEnabled,
+                "antiAfkCountdown": antiAfkRemaining,
+                "antiAfkIntervalMinutes": Int(round(mgr.config.antiAfkIntervalSeconds / 60.0)),
+                "eventKeywords": mgr.config.eventTargetKeywords,
+                "eventIconBase64": mgr.latestEventCropBase64 as Any,
+                "eventCoords": liveCoords as Any,
+                "eventMatchedText": mgr.latestEventMatchedText as Any,
+                "appVersion": StorageService.getAppVersion(),
+                "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
+                "accessibilityGranted": AXIsProcessTrusted(),
+                "updateAvailable": updater.isUpdateAvailable,
+                "latestVersion": updater.latestVersion as Any,
+                "releaseUrl": updater.releaseUrl as Any,
+                "remoteUrl": ((mgr.config.webServerEnabled && WebServerService.shared.isRunning) ? WebServerService.getLocalIP().map { "http://\($0):\(mgr.config.webServerPort)" } : nil) as Any
+            ]
+            
+            if let jsonData = try? JSONSerialization.data(withJSONObject: state, options: []),
+               let jsonStr = String(data: jsonData, encoding: .utf8) {
+                WebServerService.shared.broadcastState(jsonStr)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.updateStatusBarIcon(isActive: mgr.isRunning)
+                    self.statusMenuItem.title = mgr.isRunning ? "Status: Active (PID \(robloxInfo?.pid ?? 0))" : "Status: Stopped"
+                    self.toggleWatcherMenuItem.title = mgr.isRunning ? "Stop Watcher" : "Start Watcher"
+                    self.webView.evaluateJavaScript("window.updateUIState(\(jsonStr));", completionHandler: nil)
+                }
             }
         }
     }

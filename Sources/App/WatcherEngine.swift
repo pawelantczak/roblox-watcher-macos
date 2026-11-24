@@ -23,10 +23,9 @@ public class WatcherManager {
     public var latestEventNormalizedCoords: CGPoint? = nil
     public var latestEventMatchedText: String? = nil
     public var lastAntiAfkClickTimestamp: Date = Date()
+    public var onStateChanged: (() -> Void)? = nil
     
-    public init() {
-        lastKnownPlaceId = config.placeId
-    }
+    public init() { lastKnownPlaceId = config.placeId }
     
     public func appendLog(_ line: String, eventCropBase64: String? = nil) {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -38,9 +37,7 @@ public class WatcherManager {
     }
     
     public func clearLogs() {
-        logLock.lock()
-        logs.removeAll()
-        logLock.unlock()
+        logLock.lock(); logs.removeAll(); logLock.unlock()
     }
     
     public func getRecentLogs() -> [String] {
@@ -55,14 +52,17 @@ public class WatcherManager {
         shouldStop = false
         sessionRestarts = 0
         lastAntiAfkClickTimestamp = Date()
-        config = StorageService.loadConfig()
-        stats = StorageService.loadStats()
+        onStateChanged?()
         
-        appendLog("\(WindowService.logTimestamp()) [System] Starting native watcher engine...")
-        PowerService.shared.enableSleepPrevention(reason: "Roblox Watcher Monitoring & Keep-Alive")
-        appendLog("\(WindowService.logTimestamp()) [Power] Display sleep & auto-lock prevention active.")
-        
-        workerThread = Thread { [weak self] in self?.runLoop() }
+        workerThread = Thread { [weak self] in
+            guard let self = self else { return }
+            self.config = StorageService.loadConfig()
+            self.stats = StorageService.loadStats()
+            self.appendLog("\(WindowService.logTimestamp()) [System] Starting native watcher engine...")
+            PowerService.shared.enableSleepPrevention(reason: "Roblox Watcher Monitoring & Keep-Alive")
+            self.appendLog("\(WindowService.logTimestamp()) [Power] Display sleep & auto-lock prevention active.")
+            self.runLoop()
+        }
         workerThread?.start()
     }
     
@@ -70,9 +70,12 @@ public class WatcherManager {
         guard isRunning else { return }
         shouldStop = true
         isRunning = false
-        PowerService.shared.disableSleepPrevention()
-        appendLog("\(WindowService.logTimestamp()) [Power] Display sleep prevention released.")
-        appendLog("\(WindowService.logTimestamp()) [System] Stopped watcher engine.")
+        onStateChanged?()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            PowerService.shared.disableSleepPrevention()
+            self?.appendLog("\(WindowService.logTimestamp()) [Power] Display sleep prevention released.")
+            self?.appendLog("\(WindowService.logTimestamp()) [System] Stopped watcher engine.")
+        }
     }
     
     public func triggerTestTeleport() {
