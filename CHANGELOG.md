@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Cropped Icon Log Deduplication & Left-Aligned Active Detection Strip (`WatcherEngine.swift`, `Resources/index.html`)**:
   - Tracked `activeLoggedTargetKeys` in `WatcherManager` so `[Event Icon]`, `[Reconnect]`, and `[Disconnect]` base64 crop entries are logged to `watcher.jsonl` only when a matching target newly appears (or reappears after absence), eliminating per-scan log bloat.
-  - Prepended active `cycleTargets` ahead of historical `FIFO` targets (`Array((cycleTargets + historical).prefix(6))`) so currently detectable icons stay on the left and older detections shift right without being deleted.
+  - Added `LogRecord.contextCropBase64` (`Models.swift`, `StorageService.swift`) and `VisionService.cropBase64(..., scale: 5.0)` so each newly logged target also records a 5x-per-dimension surrounding context crop in `watcher.jsonl` for post-mortem analysis.
+  - Prepended active `cycleTargets` ahead of historical `FIFO` targets (`Array((cycleTargets + historical).prefix(20))`), deduplicating only when `isSameTarget` matches `kind`, `label`, and `cropBase64`/coordinates (`< 0.008` normalized delta) so distinct detections shift right as `n-1` history instead of overwriting same-label entries.
   - Highlighted active target cards in `Resources/index.html` with kind-matched accent borders and subtle glow (`border-cyan-500/60`, `border-amber-500/60`, `border-rose-500/60`) while dimming historical `FIFO` cards (`opacity-55`).
 
 ### Added

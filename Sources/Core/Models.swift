@@ -143,11 +143,13 @@ public struct LogRecord: Codable, Equatable {
     public var timestamp: String
     public var message: String
     public var eventCropBase64: String?
+    public var contextCropBase64: String?
     
-    public init(timestamp: String = WindowService.isoTimestamp(), message: String, eventCropBase64: String? = nil) {
+    public init(timestamp: String = WindowService.isoTimestamp(), message: String, eventCropBase64: String? = nil, contextCropBase64: String? = nil) {
         self.timestamp = timestamp
         self.message = message
         self.eventCropBase64 = eventCropBase64
+        self.contextCropBase64 = contextCropBase64
     }
 }
 

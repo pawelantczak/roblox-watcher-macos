@@ -154,17 +154,32 @@ public struct VisionService {
         return jpegData.base64EncodedString()
     }
     
-    public static func cropBase64(from image: CGImage, boundingBox: CGRect) -> String? {
+    public static func cropBase64(from image: CGImage, boundingBox: CGRect, scale: Double = 1.0) -> String? {
         let imgW = Double(image.width)
         let imgH = Double(image.height)
         let boxW = max(32.0, Double(boundingBox.width) * imgW)
         let boxH = max(32.0, Double(boundingBox.height) * imgH)
-        let padX = max(4.0, boxW * 0.06)
-        let padY = max(4.0, boxH * 0.06)
-        let x0 = max(0.0, Double(boundingBox.minX) * imgW - padX)
-        let y0 = max(0.0, (1.0 - Double(boundingBox.maxY)) * imgH - padY)
-        let cropW = min(imgW - x0, boxW + padX * 2.0)
-        let cropH = min(imgH - y0, boxH + padY * 2.0)
+        let x0: Double
+        let y0: Double
+        let cropW: Double
+        let cropH: Double
+        if scale > 1.0 {
+            let targetW = boxW * scale
+            let targetH = boxH * scale
+            let midX = Double(boundingBox.midX) * imgW
+            let midY = (1.0 - Double(boundingBox.midY)) * imgH
+            x0 = max(0.0, midX - targetW * 0.5)
+            y0 = max(0.0, midY - targetH * 0.5)
+            cropW = min(imgW - x0, targetW)
+            cropH = min(imgH - y0, targetH)
+        } else {
+            let padX = max(4.0, boxW * 0.06)
+            let padY = max(4.0, boxH * 0.06)
+            x0 = max(0.0, Double(boundingBox.minX) * imgW - padX)
+            y0 = max(0.0, (1.0 - Double(boundingBox.maxY)) * imgH - padY)
+            cropW = min(imgW - x0, boxW + padX * 2.0)
+            cropH = min(imgH - y0, boxH + padY * 2.0)
+        }
         let cropRect = CGRect(x: x0, y: y0, width: max(1.0, cropW), height: max(1.0, cropH))
         guard let cropped = image.cropping(to: cropRect) else { return nil }
         let rep = NSBitmapImageRep(cgImage: cropped)

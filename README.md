@@ -112,7 +112,7 @@ Run the automated unit test suite:
 ```bash
 ./test.sh
 ```
-Executes 144 assertions validating OCR classification, Voice Chat filtering, Anti-AFK math, placeId parsing, config serialization, power assertions, macro persistence, and POSIX kernel locks. Automatically runs during `./build.sh` and CI.
+Executes 146 assertions validating OCR classification, Voice Chat filtering, Anti-AFK math, placeId parsing, config serialization, power assertions, macro persistence, and POSIX kernel locks. Automatically runs during `./build.sh` and CI.
 
 ---
 

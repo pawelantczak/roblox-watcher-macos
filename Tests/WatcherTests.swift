@@ -386,12 +386,14 @@ func testLogPersistence() {
     
     let testLine = "[Test] Persistent log verification \(UUID().uuidString)"
     let testBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-    StorageService.appendLogToFile(testLine, eventCropBase64: testBase64)
+    let testContextBase64 = "context_\(testBase64)"
+    StorageService.appendLogToFile(testLine, eventCropBase64: testBase64, contextCropBase64: testContextBase64)
     Thread.sleep(forTimeInterval: 0.15)
     
     let content = (try? String(contentsOf: logUrl, encoding: .utf8)) ?? ""
     assertTrue(content.contains(testLine), "Expected test log to contain written log line")
     assertTrue(content.contains(testBase64), "Expected test log to contain event crop base64")
+    assertTrue(content.contains(testContextBase64), "Expected test log to contain context crop base64")
     
     // Verify JSON parsing of the logged line
     let matchingLine = content.components(separatedBy: "\n").filter { $0.contains(testLine) }.last ?? ""
@@ -399,6 +401,7 @@ func testLogPersistence() {
     assertTrue(record != nil, "Expected matching line in test log to parse as valid LogRecord")
     assertEqual(record?.message, testLine)
     assertEqual(record?.eventCropBase64, testBase64)
+    assertEqual(record?.contextCropBase64, testContextBase64)
     
     // Verify exportLogFile copies the full file
     let tempExportURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("test_export_\(UUID().uuidString).jsonl")

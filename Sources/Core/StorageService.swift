@@ -59,10 +59,10 @@ public struct StorageService {
     
     private static let logFileQueue = DispatchQueue(label: "xyz.ps99clan.robloxwatcher.logqueue")
     
-    public static func appendLogToFile(_ line: String, eventCropBase64: String? = nil) {
+    public static func appendLogToFile(_ line: String, eventCropBase64: String? = nil, contextCropBase64: String? = nil) {
         logFileQueue.async {
             let fileURL = getLogFileURL()
-            let record = LogRecord(message: line, eventCropBase64: eventCropBase64)
+            let record = LogRecord(message: line, eventCropBase64: eventCropBase64, contextCropBase64: contextCropBase64)
             guard let jsonData = try? JSONEncoder().encode(record),
                   let jsonString = String(data: jsonData, encoding: .utf8) else { return }
             let logLine = jsonString + "\n"
