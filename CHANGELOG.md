@@ -9,10 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Macro Recorder & Size-Locked Replayer (`MacroService.swift`, `MacroOverlayWindow.swift`, `Models.swift`, `StorageService.swift`, `WindowService.swift`)**:
+  - Added `MacroStep`, `MacroStepType`, and `MacroProfile` (`enabled`, `recordedWidth`, `recordedHeight`, `steps`) persisted to `macro.json` via `StorageService.loadMacro()` / `saveMacro(_:)`.
+  - Implemented `MacroService.shared` using `CGEvent.tapCreate` (`.cghidEventTap`, `.listenOnly`) capturing clicks, keystrokes, and `30ms`-throttled `mouseMoved`/`leftMouseDragged` normalized to `recordedBounds`, with automatic stop on cursor exit or `ESC` (`keyCode == 53`).
+  - Added floating click-through `NSPanel` HUD (`MacroOverlayWindow`) rendering a `3 → 2 → 1` countdown (`1.5s/step`) and `● REC` status over the Roblox window.
+  - Added `WindowService.resizeRobloxWindow(width:height:)` via Accessibility (`kAXSizeAttribute`) executed exclusively during `MacroService.replay`, wired into `WatcherEngine.runPostReconnectActions` after `GameService.teleportToEventArea` when `autoTeleportToEvent` is ON or directly after reconnect when OFF.
+- **Consolidated 5-Card Ribbon & Live Recognition Context Strip (`Resources/index.html`, `AppDelegate.swift`, `DashboardBridge.swift`)**:
+  - Consolidated `Watcher Status`, `Restarts`, `Uptime` (`sessionStartTimestamp` $\rightarrow$ `uptimeSeconds` formatted `HH:MM:SS`), and pulse indicator into Card 1 (`#watcherCard`) with `border-t-2` top accent borders across all 5 cards.
+  - Added header `Test Jump` (`DashboardAction.testJump`), `Next Scan` inline stepper (`DashboardAction.setScanInterval`), `Smart Click` inline toggle (`DashboardAction.setAutoTeleport`) with fixed-width `w-6` `ON/OFF` labels, `Macro` controls (`recordMacro`, `stopMacroRecord`, `playMacro`, `clearMacro`, `setMacroEnabled`), and footer Discord link (`https://discord.gg/ce5yGvTf9`).
+  - Repurposed Row 2 (`#contextTargetsStrip`) into a FIFO gallery (`max 6`, `RecognizedTargetInfo`) rendering target-centered crops with crosshair dots and inline `⚡ Test Click` exclusively on active `event` tiles.
+- **Multi-Language Reconnect Labels (`Classifier.swift`, `Tests/WatcherTests.swift`)**:
+  - Updated `WatcherClassifier.findReconnectButton` to split comma-separated `reconnectButtonText` entries (e.g. `Reconnect, Połącz ponownie`).
+- **Full Audit & Recognition Logging (`Models.swift`, `WatcherEngine.swift`, `DashboardBridge.swift`)**:
+  - Added `Config.summaryLine` logged alongside `StorageService.getAppVersion()` on engine start and every config/bridge mutation; logged `eventCropBase64` thumbnails for `[Reconnect]` and `[Disconnect]` matches; tagged UI mutations with `[User Action]` highlighted in cyan (`text-cyan-300 bg-cyan-950/40 border-l-2 border-cyan-400`) in `logsConsole`.
+
 ### Fixed
-- **Instant Start / Stop UI Responsiveness**: Fixed lag when clicking the Start or Stop button by moving background status checks off the user interface thread and adding instant button state updates with accidental double-click protection.
-- **Exact Left-Menu Icon Extraction & Cropping**: Fixed an issue where event icon detection and logged thumbnails bled upward into the icon above (such as the shopping basket) and clipped the bottom of the target icon. The watcher now automatically maps the full left-menu icon grid to isolate every button cleanly—even icons with colored borders—and frames saved icon thumbnails accurately around the entire graphic.
-- **Reliable Background Anti-AFK Focus**: Fixed an issue on newer macOS versions where the character jump signal was not delivered because background focus requests were ignored while other apps were active. Focus is now reliably transferred to Roblox to perform the keep-alive jump before immediately restoring your previous app.
+- **Left-Menu 2D Grid Extraction & Dynamic Cropping (`MenuGridService.swift`, `IconTracerService.swift`, `VisionService.swift`)**:
+  - Added `MenuGridService.extractLeftMenuIcons` (8-connected `lum < 55` anchor BFS + median geometry inference + 2D edge/color cell validation) and snapped `IconTracerService.traceIconBounds` to the isolated grid cell above the label (with `2.8x` bounded ROI + row/column gap fallback), eliminating upward basket spillover.
+  - Updated `VisionService.cropBase64` to crop dynamically to `wholeIconBox` with 6% padding instead of hardcoded `120x120`.
+- **Reliable Background Anti-AFK Activation (`WindowService.swift`, `InputService.swift`)**:
+  - Updated `WindowService.activateRoblox()` and `InputService.clickRobloxCenterInBackground` to use AppleScript `System Events` (`set frontmost of process "RobloxPlayer" to true`) with frontmost verification and PID restore, bypassing macOS Sequoia/Sonoma background focus-stealing restrictions.
+- **Async Start/Stop & UI Sync (`AppDelegate.swift`, `WatcherEngine.swift`, `Resources/index.html`)**:
+  - Offloaded `syncUIState()` (`pgrep`, thumbnail JPEG encoding, `JSONSerialization`) to `com.robloxwatcher.uisync`, moved `start()`/`stop()` I/O off the Main Thread with `onStateChanged`, and added `applyRunningVisualState` optimistic toggle with `350ms` debounce.
 
 ---
 

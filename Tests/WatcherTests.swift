@@ -144,6 +144,30 @@ func testReconnectButtonDetection() {
     assertTrue(btn != nil, "Expected to find Reconnect button")
     assertEqual(btn?.text, "Reconnect")
     assertEqual(btn?.boundingBox.origin.x, 0.45)
+
+    // Multi-language reconnect label support
+    let polishItems = [DetectedText(text: "Połącz ponownie", boundingBox: CGRect(x: 0.48, y: 0.35, width: 0.14, height: 0.05))]
+    let polishBtn = WatcherClassifier.findReconnectButton(in: polishItems, buttonText: "Reconnect, Połącz ponownie", ignorePhrases: cfg.ignorePhrases)
+    assertTrue(polishBtn != nil, "Expected to find localized Reconnect button")
+    assertEqual(polishBtn?.text, "Połącz ponownie")
+
+    // MacroProfile serialization round-trip
+    let macro = MacroProfile(
+        enabled: true,
+        recordedWidth: 1280,
+        recordedHeight: 720,
+        steps: [
+            MacroStep(type: .mouseMoved, normX: 0.5, normY: 0.5, delayMs: 30),
+            MacroStep(type: .leftDown, normX: 0.5, normY: 0.5, delayMs: 20),
+            MacroStep(type: .keyDown, keyCode: 49, delayMs: 100)
+        ]
+    )
+    if let data = try? JSONEncoder().encode(macro),
+       let decoded = try? JSONDecoder().decode(MacroProfile.self, from: data) {
+        assertEqual(decoded, macro)
+    } else {
+        assertTrue(false, "MacroProfile round-trip serialization failed")
+    }
 }
 
 func testEventTargetDetectionBoundingBox() {

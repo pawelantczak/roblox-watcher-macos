@@ -74,6 +74,11 @@ public struct Config: Codable, Equatable {
         webServerPort = try container.decodeIfPresent(Int.self, forKey: .webServerPort) ?? 8765
         webServerAuthToken = try container.decodeIfPresent(String.self, forKey: .webServerAuthToken)
     }
+
+    public var summaryLine: String {
+        let kws = eventTargetKeywords.joined(separator: ", ")
+        return "Scan: \(Int(checkIntervalSeconds))s | Cooldown: \(Int(reconnectCooldownSeconds))s | Place: \(placeId ?? "--") | SmartClick: \(autoTeleportToEvent ? "ON" : "OFF") [\(kws)] | AntiAFK: \(antiAfkEnabled ? "ON (\(Int(round(antiAfkIntervalSeconds / 60.0)))m)" : "OFF") | Reconnect: \"\(reconnectButtonText)\" | AutoClick: \(autoClickReconnect ? "ON" : "OFF") | Relaunch: \(autoRelaunchOnKick ? "ON" : "OFF") | Web: \(webServerEnabled ? "ON (:\(webServerPort))" : "OFF")"
+    }
 }
 
 // MARK: - Stats Model
@@ -143,5 +148,57 @@ public struct LogRecord: Codable, Equatable {
         self.timestamp = timestamp
         self.message = message
         self.eventCropBase64 = eventCropBase64
+    }
+}
+
+// MARK: - Macro Recording & Playback Models
+
+public enum MacroStepType: String, Codable, Equatable {
+    case leftDown, leftUp, rightDown, rightUp, mouseMoved, keyDown, keyUp
+}
+
+public struct MacroStep: Codable, Equatable {
+    public var type: MacroStepType
+    public var normX: Double
+    public var normY: Double
+    public var keyCode: UInt16
+    public var delayMs: Int
+    
+    public init(type: MacroStepType, normX: Double = 0, normY: Double = 0, keyCode: UInt16 = 0, delayMs: Int = 0) {
+        self.type = type
+        self.normX = normX
+        self.normY = normY
+        self.keyCode = keyCode
+        self.delayMs = delayMs
+    }
+}
+
+public struct MacroProfile: Codable, Equatable {
+    public var enabled: Bool = false
+    public var recordedWidth: Double = 0
+    public var recordedHeight: Double = 0
+    public var steps: [MacroStep] = []
+    
+    public init(enabled: Bool = false, recordedWidth: Double = 0, recordedHeight: Double = 0, steps: [MacroStep] = []) {
+        self.enabled = enabled
+        self.recordedWidth = recordedWidth
+        self.recordedHeight = recordedHeight
+        self.steps = steps
+    }
+}
+
+public struct RecognizedTargetInfo: Equatable {
+    public let kind: String // "event", "reconnect", "disconnect"
+    public let label: String
+    public let cropBase64: String
+    public let normPoint: CGPoint // Top-left normalized (0..1)
+    public let isHistorical: Bool
+    
+    public init(kind: String, label: String, cropBase64: String, normPoint: CGPoint, isHistorical: Bool = false) {
+        self.kind = kind
+        self.label = label
+        self.cropBase64 = cropBase64
+        self.normPoint = normPoint
+        self.isHistorical = isHistorical
     }
 }

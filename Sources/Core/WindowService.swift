@@ -122,6 +122,27 @@ public struct WindowService {
         usleep(150_000)
     }
 
+    /// Resizes the active Roblox window to the target dimensions via Accessibility API.
+    @discardableResult
+    public static func resizeRobloxWindow(width: Double, height: Double) -> Bool {
+        guard width >= 200, height >= 200, AXIsProcessTrusted(),
+              let win = findRobloxWindow() else { return false }
+        if abs(Double(win.bounds.width) - width) <= 2.0 && abs(Double(win.bounds.height) - height) <= 2.0 {
+            return true
+        }
+        let appElem = AXUIElementCreateApplication(win.ownerPID)
+        var windowsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+              let windows = windowsRef as? [AXUIElement], let firstWin = windows.first else {
+            return false
+        }
+        var size = CGSize(width: width, height: height)
+        guard let sizeVal = AXValueCreate(.cgSize, &size) else { return false }
+        let res = AXUIElementSetAttributeValue(firstWin, kAXSizeAttribute as CFString, sizeVal)
+        usleep(150_000)
+        return res == .success
+    }
+
     public static func checkScreenRecordingPermission(logger: ((String) -> Void)? = nil) -> Bool {
         if CGPreflightScreenCaptureAccess() {
             return true

@@ -23,6 +23,11 @@ public class WatcherManager {
     public var latestEventNormalizedCoords: CGPoint? = nil
     public var latestEventMatchedText: String? = nil
     public var lastAntiAfkClickTimestamp: Date = Date()
+    public var sessionStartTimestamp: Date? = nil
+    public var lastScanTimestamp: Date = .distantPast
+    public var lastActionTimestamp: Date = .distantPast
+    public var recognizedTargets: [RecognizedTargetInfo] = []
+    public var lastClickedTarget: RecognizedTargetInfo? = nil
     public var onStateChanged: (() -> Void)? = nil
     
     public init() { lastKnownPlaceId = config.placeId }
@@ -52,13 +57,15 @@ public class WatcherManager {
         shouldStop = false
         sessionRestarts = 0
         lastAntiAfkClickTimestamp = Date()
+        sessionStartTimestamp = Date()
         onStateChanged?()
         
         workerThread = Thread { [weak self] in
             guard let self = self else { return }
             self.config = StorageService.loadConfig()
             self.stats = StorageService.loadStats()
-            self.appendLog("\(WindowService.logTimestamp()) [System] Starting native watcher engine...")
+            self.appendLog("\(WindowService.logTimestamp()) [System] Roblox Watcher v\(StorageService.getAppVersion()) starting...")
+            self.appendLog("\(WindowService.logTimestamp()) [Config] \(self.config.summaryLine)")
             PowerService.shared.enableSleepPrevention(reason: "Roblox Watcher Monitoring & Keep-Alive")
             self.appendLog("\(WindowService.logTimestamp()) [Power] Display sleep & auto-lock prevention active.")
             self.runLoop()
@@ -70,6 +77,7 @@ public class WatcherManager {
         guard isRunning else { return }
         shouldStop = true
         isRunning = false
+        sessionStartTimestamp = nil
         onStateChanged?()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             PowerService.shared.disableSleepPrevention()
@@ -82,34 +90,32 @@ public class WatcherManager {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             self.appendLog("\(WindowService.logTimestamp()) [Action] Manual test teleport triggered...")
-            GameService.executeManualEventClick(
-                keywords: self.config.eventTargetKeywords,
-                logger: { msg, crop in self.appendLog(msg, eventCropBase64: crop) },
-                onFound: { self.latestEventNormalizedCoords = $0; self.latestEventMatchedText = $1 }
-            )
+            GameService.executeManualEventClick(keywords: self.config.eventTargetKeywords, logger: { self.appendLog($0, eventCropBase64: $1) }, onFound: { self.latestEventNormalizedCoords = $0; self.latestEventMatchedText = $1 })
+        }
+    }
+    
+    public func triggerTestJump() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            guard let win = WindowService.findRobloxWindow() else { self.appendLog("\(WindowService.logTimestamp()) [Warning] Test Jump skipped: Roblox window not found."); return }
+            InputService.clickRobloxCenterInBackground(bounds: win.bounds, pid: win.ownerPID) { self.appendLog($0) }
         }
     }
     
     private func runLoop() {
         let screenshotPath = StorageService.getScreenshotFileURL().path
-        var lastActionTimestamp = Date.distantPast
         self.lastAntiAfkClickTimestamp = Date()
         let logTime = WindowService.logTimestamp
-        
         appendLog("\(logTime()) [Config] Check Interval: \(config.checkIntervalSeconds)s | Target: \(config.reconnectButtonText)")
         appendLog("\(logTime()) [Status] Watcher is actively monitoring screen.\n")
         
         while !shouldStop {
             autoreleasepool {
                 let now = Date()
-                
-                // 1. Process Check
                 if let currentRoblox = WindowService.findRobloxProcess() {
-                    if let pid = currentRoblox.placeId {
-                        if pid != lastKnownPlaceId {
-                            lastKnownPlaceId = pid
-                            appendLog("\(logTime()) [Process] Active Place ID updated: \(pid)")
-                        }
+                    if let pid = currentRoblox.placeId, pid != lastKnownPlaceId {
+                        lastKnownPlaceId = pid
+                        appendLog("\(logTime()) [Process] Active Place ID updated: \(pid)")
                     }
                     appendLog("\(logTime()) [Process] Roblox running (PID: \(currentRoblox.pid), Place: \(lastKnownPlaceId ?? "--")) | Restarts: \(sessionRestarts)")
                 } else {
@@ -127,7 +133,9 @@ public class WatcherManager {
                     // 3. Screen Capture & OCR (Roblox Window ONLY)
                     if let (screenImage, winBounds) = VisionService.captureRobloxWindow(savePath: screenshotPath) {
                         let (detectedItems, durationMs) = VisionService.scanScreenForText(image: screenImage)
+                        self.lastScanTimestamp = Date()
                         appendLog("\(logTime()) [OCR] Scanned Roblox window (\(Int(winBounds.width))x\(Int(winBounds.height))) in \(String(format: "%.1f", durationMs))ms: \(detectedItems.count) text segments")
+                        var cycleTargets: [RecognizedTargetInfo] = []
                         
                         // Crop Event Icon for Debug UI if enabled
                         if config.autoTeleportToEvent {
@@ -139,9 +147,11 @@ public class WatcherManager {
                             if let target = target {
                                 let refinedTarget = IconTracerService.refineTarget(target, in: screenImage)
                                 if let base64 = VisionService.cropBase64(from: screenImage, boundingBox: refinedTarget.wholeIconBox ?? refinedTarget.boundingBox) {
+                                    let norm = CGPoint(x: refinedTarget.clickPoint.x, y: 1.0 - refinedTarget.clickPoint.y)
                                     self.latestEventCropBase64 = base64
-                                    self.latestEventNormalizedCoords = CGPoint(x: refinedTarget.clickPoint.x, y: 1.0 - refinedTarget.clickPoint.y)
+                                    self.latestEventNormalizedCoords = norm
                                     self.latestEventMatchedText = refinedTarget.text
+                                    cycleTargets.append(RecognizedTargetInfo(kind: "event", label: refinedTarget.text, cropBase64: base64, normPoint: norm))
                                     appendLog("\(logTime()) [Event Icon] Recognized \"\(refinedTarget.text)\" on UI (icon logged to file)", eventCropBase64: base64)
                                 }
                             } else {
@@ -152,31 +162,30 @@ public class WatcherManager {
                         var isDisconnected = false
                         var reconnectBox: CGRect? = nil
                         var matchedKeyword = ""
-                        let targetButton = config.reconnectButtonText
-                        
-                        if let btn = WatcherClassifier.findReconnectButton(
-                            in: detectedItems,
-                            buttonText: targetButton,
-                            ignorePhrases: config.ignorePhrases
-                        ) {
-                            reconnectBox = btn.boundingBox
-                            isDisconnected = true
-                            matchedKeyword = "\"\(targetButton)\" button"
-                        }
-                        
-                        for item in detectedItems {
-                            if WatcherClassifier.isFatalDisconnect(
-                                text: item.text,
-                                disconnectKeywords: config.disconnectKeywords,
-                                ignorePhrases: config.ignorePhrases
-                            ) {
-                                isDisconnected = true
-                                if matchedKeyword.isEmpty {
-                                    matchedKeyword = item.text
-                                }
-                                break
+                        if let btn = WatcherClassifier.findReconnectButton(in: detectedItems, buttonText: config.reconnectButtonText, ignorePhrases: config.ignorePhrases) {
+                            reconnectBox = btn.boundingBox; isDisconnected = true; matchedKeyword = "\"\(btn.text)\" button"
+                            if let rCrop = VisionService.cropBase64(from: screenImage, boundingBox: btn.boundingBox) {
+                                let norm = CGPoint(x: btn.boundingBox.midX, y: 1.0 - btn.boundingBox.midY)
+                                cycleTargets.append(RecognizedTargetInfo(kind: "reconnect", label: btn.text, cropBase64: rCrop, normPoint: norm))
+                                appendLog("\(logTime()) [Reconnect] Recognized \"\(btn.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", eventCropBase64: rCrop)
                             }
                         }
+                        if let item = detectedItems.first(where: { WatcherClassifier.isFatalDisconnect(text: $0.text, disconnectKeywords: config.disconnectKeywords, ignorePhrases: config.ignorePhrases) }) {
+                            isDisconnected = true
+                            if matchedKeyword.isEmpty { matchedKeyword = item.text }
+                            if let dCrop = VisionService.cropBase64(from: screenImage, boundingBox: item.boundingBox) {
+                                let norm = CGPoint(x: item.boundingBox.midX, y: 1.0 - item.boundingBox.midY)
+                                cycleTargets.append(RecognizedTargetInfo(kind: "disconnect", label: item.text, cropBase64: dCrop, normPoint: norm))
+                                appendLog("\(logTime()) [Disconnect] Recognized \"\(item.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", eventCropBase64: dCrop)
+                            }
+                        }
+                        var merged = self.recognizedTargets.map { RecognizedTargetInfo(kind: $0.kind, label: $0.label, cropBase64: $0.cropBase64, normPoint: $0.normPoint, isHistorical: true) }
+                        for t in cycleTargets {
+                            merged.removeAll { $0.kind == t.kind && $0.label == t.label }
+                            merged.append(t)
+                        }
+                        if merged.count > 6 { merged.removeFirst(merged.count - 6) }
+                        self.recognizedTargets = merged
                         
                         if isDisconnected {
                             stats.totalGameRestarts += 1
@@ -189,28 +198,14 @@ public class WatcherManager {
                             lastActionTimestamp = now
                             
                             if let box = reconnectBox, config.autoClickReconnect {
-                                appendLog("\(logTime()) [Decision] Identified \"\(targetButton)\" button. Dispatching click...")
-                                let clickX = winBounds.origin.x + Double(box.midX) * winBounds.width
-                                let clickY = winBounds.origin.y + (1.0 - Double(box.midY)) * winBounds.height
-                                let pt = CGPoint(x: clickX, y: clickY)
-                                InputService.clickScreenAtPoint(point: pt, label: "\(targetButton) Button") { msg in
-                                    self.appendLog(msg)
-                                }
-                                if config.autoTeleportToEvent {
-                                    GameService.teleportToEventArea(screenshotPath: screenshotPath, targetKeywords: config.eventTargetKeywords) { msg, crop in
-                                        self.appendLog(msg, eventCropBase64: crop)
-                                    }
-                                }
+                                appendLog("\(logTime()) [Decision] Identified \(matchedKeyword). Dispatching click...")
+                                let pt = CGPoint(x: winBounds.origin.x + Double(box.midX) * winBounds.width, y: winBounds.origin.y + (1.0 - Double(box.midY)) * winBounds.height)
+                                InputService.clickScreenAtPoint(point: pt, label: "Reconnect Button") { self.appendLog($0) }
+                                runPostReconnectActions(screenshotPath: screenshotPath)
                             } else if config.autoRelaunchOnKick {
-                                appendLog("\(logTime()) [Decision] \"\(targetButton)\" button not found. Relaunching game...")
-                                GameService.killAndRelaunchGame(placeId: lastKnownPlaceId, vipUrl: config.vipServerUrl) { msg in
-                                    self.appendLog(msg)
-                                }
-                                if config.autoTeleportToEvent {
-                                    GameService.teleportToEventArea(screenshotPath: screenshotPath, targetKeywords: config.eventTargetKeywords) { msg, crop in
-                                        self.appendLog(msg, eventCropBase64: crop)
-                                    }
-                                }
+                                appendLog("\(logTime()) [Decision] Reconnect button not found. Relaunching game...")
+                                GameService.killAndRelaunchGame(placeId: lastKnownPlaceId, vipUrl: config.vipServerUrl) { self.appendLog($0) }
+                                runPostReconnectActions(screenshotPath: screenshotPath)
                             }
                         } else {
                             if let sample = detectedItems.prefix(3).map({ "\"\($0.text)\"" }) as [String]?, !sample.isEmpty {
@@ -243,5 +238,10 @@ public class WatcherManager {
                 Thread.sleep(forTimeInterval: 0.5)
             }
         }
+    }
+
+    private func runPostReconnectActions(screenshotPath: String) {
+        if config.autoTeleportToEvent { GameService.teleportToEventArea(screenshotPath: screenshotPath, targetKeywords: config.eventTargetKeywords) { self.appendLog($0, eventCropBase64: $1) } }
+        if MacroService.shared.profile.enabled { MacroService.shared.replay { self.appendLog($0) } }
     }
 }

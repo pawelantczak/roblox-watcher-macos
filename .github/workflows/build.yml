@@ -47,13 +47,14 @@ jobs:
             roblox-watcher-v*
           retention-days: 14
 
-      - name: Extract Release Notes from CHANGELOG
+      - name: Extract Release Notes from RELEASE_NOTES.md
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           python3 -c "
-          import re, sys
+          import os, re
           ver = '${{ steps.get_version.outputs.version }}'.lstrip('v')
-          with open('CHANGELOG.md', 'r') as f:
+          src = 'RELEASE_NOTES.md' if os.path.exists('RELEASE_NOTES.md') else 'CHANGELOG.md'
+          with open(src, 'r') as f:
               text = f.read()
           pat = rf'## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=\n## \[|\Z)'
           m = re.search(pat, text, re.DOTALL)
@@ -62,7 +63,7 @@ jobs:
               unrel = re.search(r'## \[Unreleased\][^\n]*\n(.*?)(?=\n## \[|\Z)', text, re.DOTALL)
               notes = unrel.group(1).strip() if unrel else 'Release v' + ver
           notes = re.sub(r'\n---\s*$', '', notes).strip()
-          with open('RELEASE_NOTES.md', 'w') as out:
+          with open('/tmp/release_notes_ci.md', 'w') as out:
               out.write(notes + '\n')
           "
 
@@ -71,7 +72,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Roblox Watcher v${{ steps.get_version.outputs.version }}
-          body_path: RELEASE_NOTES.md
+          body_path: /tmp/release_notes_ci.md
           generate_release_notes: true
           files: |
             Roblox-Watcher-*.zip

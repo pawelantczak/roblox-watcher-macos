@@ -31,6 +31,26 @@ public struct StorageService {
         return getStorageDirectory().appendingPathComponent("latest_capture.png")
     }
     
+    public static func getMacroFileURL() -> URL {
+        return getStorageDirectory().appendingPathComponent("macro.json")
+    }
+    
+    public static func loadMacro() -> MacroProfile {
+        let file = getMacroFileURL()
+        if let data = try? Data(contentsOf: file),
+           let profile = try? JSONDecoder().decode(MacroProfile.self, from: data) {
+            return profile
+        }
+        return MacroProfile()
+    }
+    
+    public static func saveMacro(_ profile: MacroProfile) {
+        let file = getMacroFileURL()
+        if let encoded = try? JSONEncoder().encode(profile) {
+            try? encoded.write(to: file, options: .atomic)
+        }
+    }
+    
     public static var customLogFileURL: URL? = nil
     
     public static func getLogFileURL() -> URL {

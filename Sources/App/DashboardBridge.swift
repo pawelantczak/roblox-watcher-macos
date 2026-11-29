@@ -19,6 +19,14 @@ public enum DashboardAction: String {
     case clearLogs
     case setAntiAfkInterval
     case setEventKeywords
+    case testJump
+    case setScanInterval
+    case setAutoTeleport
+    case setMacroEnabled
+    case recordMacro
+    case stopMacroRecord
+    case playMacro
+    case clearMacro
 }
 
 // MARK: - WebKit Script Message Bridge
@@ -37,12 +45,16 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
         
         switch action {
         case .start:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Clicked Start Watcher.")
             WatcherManager.shared.start()
         case .stop:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Clicked Stop Watcher.")
             WatcherManager.shared.stop()
         case .testTeleport:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Clicked Test Click.")
             WatcherManager.shared.triggerTestTeleport()
         case .refreshScreenshot:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Refreshed window capture.")
             _ = VisionService.captureRobloxWindow(savePath: StorageService.getScreenshotFileURL().path)
         case .openExternal:
             if let urlString = body["url"] as? String, let url = URL(string: urlString) {
@@ -64,7 +76,7 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
                 let prevPort = WatcherManager.shared.config.webServerPort
                 WatcherManager.shared.config = newCfg
                 StorageService.saveConfig(newCfg)
-                WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [Config] Settings updated via UI.")
+                WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Saved settings -> \(newCfg.summaryLine)")
                 if newCfg.webServerEnabled != prevEnabled || newCfg.webServerPort != prevPort {
                     if newCfg.webServerEnabled {
                         WebServerService.shared.start(port: UInt16(newCfg.webServerPort))
@@ -77,7 +89,7 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
             WatcherManager.shared.sessionRestarts = 0
             WatcherManager.shared.stats = Stats(totalGameRestarts: 0, lastRestartTime: nil)
             StorageService.saveStats(WatcherManager.shared.stats)
-            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [Stats] Restarts counter reset to 0.")
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Reset restarts counter to 0.")
         case .requestPermissions:
             if !AXIsProcessTrusted() {
                 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -111,6 +123,7 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
             }
         case .clearLogs:
             WatcherManager.shared.clearLogs()
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Cleared activity console.")
         case .setAntiAfkInterval:
             let val = (body["minutes"] as? Double) ?? (body["minutes"] as? Int).map(Double.init)
             if let minutes = val, minutes >= 1.0, minutes <= 19.0 {
@@ -118,7 +131,7 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
                 if WatcherManager.shared.config.antiAfkIntervalSeconds != seconds {
                     WatcherManager.shared.config.antiAfkIntervalSeconds = seconds
                     StorageService.saveConfig(WatcherManager.shared.config)
-                    WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [Anti-AFK Config] Interval set to \(Int(minutes))m (\(Int(seconds))s).")
+                    WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Anti-AFK interval set to \(Int(minutes))m (\(Int(seconds))s).")
                 }
             }
         case .setEventKeywords:
@@ -127,9 +140,46 @@ public class NativeBridgeHandler: NSObject, WKScriptMessageHandler {
                 if WatcherManager.shared.config.eventTargetKeywords != cleaned {
                     WatcherManager.shared.config.eventTargetKeywords = cleaned
                     StorageService.saveConfig(WatcherManager.shared.config)
-                    WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [Event Config] Target keywords updated: [\(cleaned.joined(separator: ", "))]")
+                    WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Smart Click keywords set to [\(cleaned.joined(separator: ", "))].")
                 }
             }
+        case .testJump:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Clicked Test Jump.")
+            WatcherManager.shared.triggerTestJump()
+        case .setScanInterval:
+            let val = (body["seconds"] as? Double) ?? (body["seconds"] as? Int).map(Double.init)
+            if let secs = val, secs >= 1.0, secs <= 60.0 {
+                WatcherManager.shared.config.checkIntervalSeconds = secs
+                StorageService.saveConfig(WatcherManager.shared.config)
+                WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Scan interval set to \(Int(secs))s.")
+                WatcherManager.shared.onStateChanged?()
+            }
+        case .setAutoTeleport:
+            if let enabled = body["enabled"] as? Bool {
+                WatcherManager.shared.config.autoTeleportToEvent = enabled
+                StorageService.saveConfig(WatcherManager.shared.config)
+                WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Smart Click toggled \(enabled ? "ON" : "OFF").")
+                WatcherManager.shared.onStateChanged?()
+            }
+        case .setMacroEnabled:
+            if let enabled = body["enabled"] as? Bool {
+                MacroService.shared.setEnabled(enabled)
+                WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Macro toggled \(enabled ? "ON" : "OFF").")
+            }
+        case .recordMacro:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Started Macro recording.")
+            MacroService.shared.startRecording { WatcherManager.shared.appendLog($0) }
+        case .stopMacroRecord:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Stopped Macro recording.")
+            MacroService.shared.stopRecording(save: true)
+        case .playMacro:
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Triggered Macro replay.")
+            DispatchQueue.global(qos: .userInitiated).async {
+                MacroService.shared.replay { WatcherManager.shared.appendLog($0) }
+            }
+        case .clearMacro:
+            MacroService.shared.clearMacro()
+            WatcherManager.shared.appendLog("\(WindowService.logTimestamp()) [User Action] Cleared recorded Macro.")
         }
     }
 }

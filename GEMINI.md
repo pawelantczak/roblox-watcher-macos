@@ -19,6 +19,7 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
     - `MenuGridService.swift`: Generic 2D left-sidebar menu icon grid inference and multi-edge/color cell extraction.
     - `IconTracerService.swift`: Grid-snapped and bounded tinted-stroke (`UIStroke`) icon tracing with row/column gap isolation.
     - `InputService.swift`: Synthetic mouse events, hardware warping, and Anti-AFK engine.
+    - `MacroService.swift`: Global `CGEvent` macro recorder (30ms throttled mouse moves, cursor-exit auto-stop) and size-locked replayer.
     - `GameService.swift`: Game relaunching and event area navigation workflows.
     - `StorageService.swift`: Deterministic JSON persistence, structured JSONL log persistence with base64 event crop embedding, and version resolution.
     - `LockManager.swift`: POSIX advisory kernel lock (`flock`) engine.
@@ -31,14 +32,15 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
     - `AppDelegate.swift`: NSWindow lifecycle, menu bar status item, dock reopen handler.
     - `WatcherEngine.swift`: State coordination, background timers, and telemetry.
     - `DashboardBridge.swift`: Typed WebKit script message handlers (`DashboardAction`).
+    - `MacroOverlayWindow.swift`: Floating click-through 3-2-1 countdown & recording HUD panel over the Roblox window.
   - `Tests/WatcherTests.swift`: Self-contained unit test suite covering OCR text classification, Voice Chat notification filtering, config serialization, placeId parsing, Anti-AFK math, and kernel file locks.
   - `test.sh`: Standalone fast test runner compiling and running the test suite in <5ms.
   - `Resources/index.html`: Responsive dark-mode dashboard UI communicating via native WebKit script message handlers.
   - `Resources/`: App icons (`app_icon.png`), crisp menu bar indicators (`menubar_active.png`, `menubar_inactive.png`), and `Info.plist`.
   - `Package.swift`: Swift Package Manager manifest defining `RobloxWatcherCore`, CLI, App, and test targets.
   - `build.sh`: Cleans previous build artifacts (supports `./build.sh clean`), runs `./test.sh`, builds Universal binaries (`arm64` + `x86_64`) targeting macOS 14.0+, automatically applies persistent local code signing (`RobloxWatcherDev`) or ad-hoc signing (`-`), and packages `Roblox-Watcher-v<version>.zip` via Apple native `ditto`.
-  - `bump.sh`: Automated semver bumper (`patch`, `minor`, `major`, or custom version) that updates `VERSION`, synchronizes `CHANGELOG.md` headers, and runs `build.sh`.
-  - `.github/workflows/build.yml`: GitHub Actions pipeline configured for `runs-on: self-hosted`, executing `./test.sh`, generating CI artifacts, extracting release notes from `CHANGELOG.md`, and publishing hybrid GitHub releases when `v*` tags are pushed.
+  - `bump.sh`: Automated semver bumper (`patch`, `minor`, `major`, or custom version) that updates `VERSION`, synchronizes `CHANGELOG.md` and `RELEASE_NOTES.md` headers, and runs `build.sh`.
+  - `.github/workflows/build.yml`: GitHub Actions pipeline configured for `runs-on: self-hosted`, executing `./test.sh`, generating CI artifacts, extracting release notes from `RELEASE_NOTES.md` (with `CHANGELOG.md` fallback), and publishing hybrid GitHub releases when `v*` tags are pushed.
 
 ---
 
@@ -89,18 +91,23 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
 1. **NEVER TAG CODE**:
    - Do **NOT** create, move, delete, or push Git tags (never run `git tag`, `git tag -f`, `git push origin <tag>`, or `git push --tags`).
    - Tagging is strictly reserved for the human user.
-2. **ALWAYS UPDATE CHANGELOG.md**:
-   - Every feature, fix, or breaking change must be documented in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) adhering to the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
-   - **End-User Friendly Only**: Write changelog entries strictly from the end-user's perspective focusing on functional aspects, observable behavior, and user benefits. Never include low-level technical jargon, internal code identifiers, framework names, internal file names, or implementation details.
+2. **ALWAYS UPDATE CHANGELOG.md (TECHNICAL)**:
+   - Every code, UI, config, or CI/build feature, fix, or breaking change must be documented under `## [Unreleased]` in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) adhering to the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
+   - Documentation-only edits (`README.md`, `docs/`, `GEMINI.md`) do **not** require `CHANGELOG.md` entries and must never be placed under `### Added`.
+   - **Fully Technical**: Write `CHANGELOG.md` entries for engineers and maintainers — include affected modules, Swift/JS symbols, IPC `DashboardAction` cases, `Config` fields, CSS/DOM details, and implementation specifics.
 3. **ALWAYS UPDATE GEMINI.md**:
    - Any architectural change, new script, configuration field, or rule modification must be recorded in this file ([GEMINI.md](file:///Users/krr/Sources/roblox-watcher/GEMINI.md)).
-4. **NO AUTOMATIC VERSION BUMPING**:
+4. **NO AUTOMATIC VERSION BUMPING & RELEASE_NOTES.md**:
    - **NEVER** bump the version automatically.
-   - Always keep new additions and fixes under `## [Unreleased]` in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) and wait for explicit instruction from the user before bumping `VERSION` or running `./bump.sh`.
-   - When the user explicitly requests a version bump, determine the semver increment strictly from the release entries in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md):
-     - If there are **only fixes** (`### Fixed`), bump **patch** (`x.y.Z`).
-     - If there are any **new features or capabilities** (`### Added`), bump **minor** (`x.Y.0`).
-     - If there are **breaking architectural changes**, bump **major** (`X.0.0`).
+   - Always keep new technical additions and fixes under `## [Unreleased]` in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) and wait for explicit instruction from the user before bumping `VERSION` or running `./bump.sh`.
+   - [RELEASE_NOTES.md](file:///Users/krr/Sources/roblox-watcher/RELEASE_NOTES.md) is **bound strictly to explicit "bump version" prompts** — do **NOT** edit `RELEASE_NOTES.md` during normal feature/fix tasks.
+   - **End-User Friendly Only (`RELEASE_NOTES.md`)**: Write `RELEASE_NOTES.md` strictly from the end-user's perspective focusing on functional behavior and user benefits (never include low-level technical jargon, internal code identifiers, framework names, or internal file names).
+   - When the user explicitly requests a version bump:
+     - Determine the semver increment strictly from the `[Unreleased]` entries in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md):
+       - Only fixes (`### Fixed`) → **patch** (`x.y.Z`).
+       - Any new application/build features or capabilities (`### Added`) → **minor** (`x.Y.0`). Documentation-only changes never drive a version bump.
+       - Breaking architectural changes → **major** (`X.0.0`).
+     - Synthesize/update the end-user friendly entries under `## [Unreleased]` in [RELEASE_NOTES.md](file:///Users/krr/Sources/roblox-watcher/RELEASE_NOTES.md) from `CHANGELOG.md`, then run `./bump.sh` to stamp the new version across `VERSION`, `Resources/Info.plist`, `CHANGELOG.md`, and `RELEASE_NOTES.md`.
 5. **MODULAR ARCHITECTURE & FILE BUDGET**:
    - Keep individual Swift files under 250 lines of code. Split files whenever responsibilities diverge.
    - All shared domain services, game automation, OCR, window finding, input simulation, and persistence must reside exclusively in `Sources/Core/`. Never duplicate domain logic across `Sources/App/` or `Sources/CLI/`.

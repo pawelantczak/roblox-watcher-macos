@@ -89,8 +89,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         
-        // Instant state push on start/stop + periodic UI Sync
+        // Instant state push on start/stop + Macro overlay + periodic UI Sync
         WatcherManager.shared.onStateChanged = { [weak self] in self?.syncUIState() }
+        MacroService.shared.onStateChanged = { [weak self] in self?.syncUIState() }
+        MacroService.shared.onOverlayUpdate = { MacroOverlayWindow.shared.update(countdown: $0, isRecording: $1, robloxBounds: $2) }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.syncUIState()
         }
@@ -141,23 +143,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     @objc public func toggleWatcherFromMenu() {
         if WatcherManager.shared.isRunning { WatcherManager.shared.stop() } else { WatcherManager.shared.start() }
-        syncUIState()
     }
     
-    @objc public func showWindowFromMenu() {
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-    
-    @objc public func quitAppFromMenu() {
-        WatcherManager.shared.stop()
-        NSApp.terminate(nil)
-    }
-    
-    public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        window.orderOut(nil)
-        return false
-    }
+    @objc public func showWindowFromMenu() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    @objc public func quitAppFromMenu() { WatcherManager.shared.stop(); NSApp.terminate(nil) }
+    public func windowShouldClose(_ sender: NSWindow) -> Bool { window.orderOut(nil); return false }
     
     public func loadHTML() {
         let url = Bundle.main.url(forResource: "index", withExtension: "html") ?? URL(fileURLWithPath: "Resources/index.html")
@@ -187,33 +177,35 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 ]
             }
             
-            let antiAfkRemaining: Int = (mgr.isRunning && mgr.config.antiAfkEnabled)
-                ? max(0, Int(mgr.config.antiAfkIntervalSeconds - Date().timeIntervalSince(mgr.lastAntiAfkClickTimestamp)))
-                : 0
-            
+            let now = Date()
+            let uptimeSeconds = (mgr.isRunning && mgr.sessionStartTimestamp != nil) ? max(0, Int(now.timeIntervalSince(mgr.sessionStartTimestamp!))) : 0
+            let antiAfkRemaining = (mgr.isRunning && mgr.config.antiAfkEnabled) ? max(0, Int(mgr.config.antiAfkIntervalSeconds - now.timeIntervalSince(mgr.lastAntiAfkClickTimestamp))) : 0
+            let nextScanRemaining = (mgr.isRunning && mgr.lastScanTimestamp != .distantPast) ? max(0, Int(mgr.config.checkIntervalSeconds - now.timeIntervalSince(mgr.lastScanTimestamp))) : 0
+            let cooldownRemaining = max(0, Int(mgr.config.reconnectCooldownSeconds - now.timeIntervalSince(mgr.lastActionTimestamp)))
+            let winBounds = WindowService.findRobloxWindow()?.bounds
+            let targetsPayload: [[String: Any]] = mgr.recognizedTargets.map { t in
+                let pxX = winBounds.map { Int($0.origin.x + t.normPoint.x * $0.width) } ?? 0
+                let pxY = winBounds.map { Int($0.origin.y + t.normPoint.y * $0.height) } ?? 0
+                return ["kind": t.kind, "label": t.label, "cropBase64": t.cropBase64, "x": pxX, "y": pxY, "active": !t.isHistorical]
+            }
+            let macroSvc = MacroService.shared
+            let macroPayload: [String: Any] = ["enabled": macroSvc.profile.enabled, "isRecording": macroSvc.isRecording, "isReplaying": macroSvc.isReplaying, "stepCount": macroSvc.profile.steps.count, "recordedWidth": Int(macroSvc.profile.recordedWidth), "recordedHeight": Int(macroSvc.profile.recordedHeight)]
             let updater = UpdateService.shared
             let state: [String: Any] = [
-                "running": mgr.isRunning,
-                "robloxPid": robloxInfo?.pid as Any,
+                "running": mgr.isRunning, "uptimeSeconds": uptimeSeconds, "robloxPid": robloxInfo?.pid as Any,
                 "placeId": (robloxInfo?.placeId ?? mgr.config.placeId) as Any,
-                "restarts": mgr.sessionRestarts,
-                "totalRestarts": mgr.stats.totalGameRestarts,
-                "logs": mgr.getRecentLogs(),
-                "screenshotBase64": base64Img as Any,
+                "restarts": mgr.sessionRestarts, "totalRestarts": mgr.stats.totalGameRestarts,
+                "logs": mgr.getRecentLogs(), "screenshotBase64": base64Img as Any,
                 "autoTeleportToEvent": mgr.config.autoTeleportToEvent,
-                "antiAfkEnabled": mgr.config.antiAfkEnabled,
-                "antiAfkCountdown": antiAfkRemaining,
+                "scanIntervalSeconds": Int(mgr.config.checkIntervalSeconds), "nextScanCountdown": nextScanRemaining,
+                "reconnectCooldownRemaining": cooldownRemaining, "recognizedTargets": targetsPayload, "macro": macroPayload,
+                "antiAfkEnabled": mgr.config.antiAfkEnabled, "antiAfkCountdown": antiAfkRemaining,
                 "antiAfkIntervalMinutes": Int(round(mgr.config.antiAfkIntervalSeconds / 60.0)),
-                "eventKeywords": mgr.config.eventTargetKeywords,
-                "eventIconBase64": mgr.latestEventCropBase64 as Any,
-                "eventCoords": liveCoords as Any,
-                "eventMatchedText": mgr.latestEventMatchedText as Any,
-                "appVersion": StorageService.getAppVersion(),
-                "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
-                "accessibilityGranted": AXIsProcessTrusted(),
-                "updateAvailable": updater.isUpdateAvailable,
-                "latestVersion": updater.latestVersion as Any,
-                "releaseUrl": updater.releaseUrl as Any,
+                "eventKeywords": mgr.config.eventTargetKeywords, "eventIconBase64": mgr.latestEventCropBase64 as Any,
+                "eventCoords": liveCoords as Any, "eventMatchedText": mgr.latestEventMatchedText as Any,
+                "appVersion": StorageService.getAppVersion(), "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
+                "accessibilityGranted": AXIsProcessTrusted(), "updateAvailable": updater.isUpdateAvailable,
+                "latestVersion": updater.latestVersion as Any, "releaseUrl": updater.releaseUrl as Any,
                 "remoteUrl": ((mgr.config.webServerEnabled && WebServerService.shared.isRunning) ? WebServerService.getLocalIP().map { "http://\($0):\(mgr.config.webServerPort)" } : nil) as Any
             ]
             

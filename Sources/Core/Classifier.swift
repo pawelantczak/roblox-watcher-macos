@@ -26,21 +26,21 @@ public struct WatcherClassifier {
         }
     }
     
-    /// Scans detected text items for the reconnect button, honoring ignore phrases.
+    /// Scans detected text items for any reconnect button label (comma-separated, e.g. "Reconnect, Połącz ponownie"), honoring ignore phrases.
     public static func findReconnectButton(
         in items: [DetectedText],
         buttonText: String,
         ignorePhrases: [String]
     ) -> DetectedText? {
-        let target = buttonText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !target.isEmpty else { return nil }
+        let targets = buttonText.components(separatedBy: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+        guard !targets.isEmpty else { return nil }
         
         for item in items {
-            if isIgnored(text: item.text, ignorePhrases: ignorePhrases) {
-                continue
-            }
-            let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.caseInsensitiveCompare(buttonText) == .orderedSame || trimmed.lowercased() == target {
+            if isIgnored(text: item.text, ignorePhrases: ignorePhrases) { continue }
+            let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if targets.contains(trimmed) {
                 return item
             }
         }
