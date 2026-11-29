@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.5.0] - 2026-11-29
+
 ### Added
 - **Macro Recorder & Size-Locked Replayer (`MacroService.swift`, `MacroOverlayWindow.swift`, `Models.swift`, `StorageService.swift`, `WindowService.swift`)**:
   - Added `MacroStep`, `MacroStepType`, and `MacroProfile` (`enabled`, `recordedWidth`, `recordedHeight`, `steps`) persisted to `macro.json` via `StorageService.loadMacro()` / `saveMacro(_:)`.
