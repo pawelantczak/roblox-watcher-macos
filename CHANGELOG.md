@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **GitHub Issue Templates (`.github/ISSUE_TEMPLATE/`)**:
+  - Added `bug_report.yml` (YAML Issue Form requiring `app_version`, `macos_version`, `description`, `steps`, `log_file` for `watcher.jsonl`, and mandatory log attachment confirmation).
+  - Added `feature_request.yml` (`problem`, `solution`, `alternatives`) and `config.yml` (`blank_issues_enabled: false` with Discord support link).
+
 ---
 
 ## [1.5.0] - 2026-11-29

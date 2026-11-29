@@ -1,0 +1,77 @@
+name: Bug Report
+description: Report a crash, OCR misdetection, reconnection failure, or UI/macro bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **A log file (`watcher.jsonl`) is required** for all bug reports so we can inspect the app version, active settings, OCR detections, and actions.
+
+        **How to get your log file:**
+        1. Click the **Download** icon in the **Activity Log** panel (`watcher.jsonl`), **or**
+        2. Copy `~/Library/Application Support/RobloxWatcher/watcher.jsonl` in Finder (`Cmd+Shift+G`).
+        > Tip: If GitHub rejects the `.jsonl` extension on upload, rename it to `watcher.jsonl.txt` or compress it as `.zip`.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Found in the bottom bar of Roblox Watcher (or in watcher.jsonl).
+      placeholder: "1.5.0"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS Version & Architecture
+      description: Your macOS version and Apple Silicon / Intel chip.
+      placeholder: "macOS 15.2 (Apple M2)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear, concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps to trigger the issue.
+      placeholder: |
+        1. Start Watcher with Event Keywords set to ...
+        2. Trigger disconnect / open ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+
+  - type: textarea
+    id: log_file
+    attributes:
+      label: Log File (watcher.jsonl)
+      description: Drag and drop your `watcher.jsonl` (or `.txt`/`.zip`) file here, or paste the relevant log lines.
+      placeholder: "Drop watcher.jsonl.txt / watcher.zip here..."
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have attached or pasted my `watcher.jsonl` log file.
+          required: true
+        - label: I have verified Screen Recording and Accessibility permissions are granted in System Settings.
+          required: false
