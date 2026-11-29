@@ -12,14 +12,13 @@ Available as both a **Native macOS App with Menu Bar controls** and a lightweigh
 
 ## Features
 
-- **Apple Vision OCR**: 100% local, on-device text recognition. Scans only the Roblox window in under 500ms without cloud APIs or external dependencies.
-- **Auto-Reconnect & Fallback**: Detects error dialogs (`"Disconnected"`, Error 277, etc.), locates the on-screen "Reconnect" button, and clicks it automatically. If kicked, relaunches via Place ID or VIP link.
-- **Universal Event Auto-Navigation**: Automatically navigates back to active in-game events after reconnecting. Enter whatever event keyword is active (e.g. `turkey hunt` or `pumpkin tycoon`) — the watcher dynamically locates the label on the left sidebar, traces the icon graphic's exact cartoon outline (`UIStroke`), and clicks its visual center. Adapts to any game event without requiring app updates.
-- **macOS Menu Bar Integration**: Lives in the top menu bar with live status indicators:
-  - **White**: Inactive / idle.
-  - **Cyan Blue**: Actively monitoring and watching.
-  - Background execution: Closing the main window keeps the watcher alive in the menu bar.
-- **Interactive Native Dashboard**: Embedded dark-themed UI showing live Roblox process PID, live screenshot thumbnail, OCR scan telemetry, event crop preview, and restart counters.
+- **Apple Vision OCR**: 100% local, on-device text recognition scanning only the Roblox window (never your desktop) with automatic Dock unminimize.
+- **Auto-Reconnect & Multi-Language Fallback**: Detects disconnect dialogs (`277`, `279`, `267`, etc.), clicks comma-separated reconnect labels (e.g. `Reconnect, Połącz ponownie`), or relaunches via Place ID / VIP link.
+- **Universal Event Auto-Navigation**: Infers the 2D left-sidebar menu grid and traces icon outlines (`UIStroke`) to click the exact visual center of any configured event (e.g. `turkey hunt`, `pumpkin tycoon`).
+- **Seamless Anti-AFK**: Periodically focuses Roblox, sends a Spacebar jump (`1m–19m` interval), and restores your previous app and cursor position.
+- **Macro Recorder & Size-Locked Replay**: Records clicks, keystrokes, and `30ms`-throttled mouse moves with a `3 → 2 → 1` countdown overlay (stops on cursor exit or `ESC`), restores the recorded window size on replay, and runs after event teleport (if Smart Click is ON) or directly after reconnect.
+- **macOS Menu Bar & Background Mode**: Status icon in the top menu bar (white = idle, cyan = watching); closing the main window keeps the watcher running.
+- **Native Dashboard & LAN View**: 5-card control ribbon, live FIFO recognition crop strip, audit logs, and a built-in LAN web dashboard (`http://<mac-ip>:8765`).
 
 ---
 
@@ -113,7 +112,7 @@ Run the automated unit test suite:
 ```bash
 ./test.sh
 ```
-Executes 70 assertions across 10 test suites validating OCR classification, Voice Chat notification filtering, Anti-AFK countdown calculations, placeId regex parsing, config serialization, display sleep power assertions, and POSIX kernel file locks in <10ms. Automatically runs during `./build.sh` and CI.
+Executes 144 assertions validating OCR classification, Voice Chat filtering, Anti-AFK math, placeId parsing, config serialization, power assertions, macro persistence, and POSIX kernel locks. Automatically runs during `./build.sh` and CI.
 
 ---
 
@@ -132,7 +131,7 @@ To bump the version and publish a release:
    git tag "v$(cat VERSION)"
    git push origin main --tags
    ```
-3. GitHub Actions (`.github/workflows/build.yml`) automatically builds the Universal binaries, packages `Roblox-Watcher-v<version>.zip`, extracts curated release notes from `CHANGELOG.md`, and attaches the downloadable assets to the GitHub Release.
+3. GitHub Actions (`.github/workflows/build.yml`) automatically builds the Universal binaries, packages `Roblox-Watcher-v<version>.zip`, extracts release notes from `RELEASE_NOTES.md` (with `CHANGELOG.md` fallback), and attaches the assets to the GitHub Release.
 
 ---
 

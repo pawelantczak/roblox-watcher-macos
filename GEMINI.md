@@ -95,8 +95,9 @@ Roblox Watcher is a native macOS automation and monitoring suite designed to mai
    - Every code, UI, config, or CI/build feature, fix, or breaking change must be documented under `## [Unreleased]` in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) adhering to the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
    - Documentation-only edits (`README.md`, `docs/`, `GEMINI.md`) do **not** require `CHANGELOG.md` entries and must never be placed under `### Added`.
    - **Fully Technical**: Write `CHANGELOG.md` entries for engineers and maintainers — include affected modules, Swift/JS symbols, IPC `DashboardAction` cases, `Config` fields, CSS/DOM details, and implementation specifics.
-3. **ALWAYS UPDATE GEMINI.md**:
+3. **ALWAYS UPDATE GEMINI.md & README.md**:
    - Any architectural change, new script, configuration field, or rule modification must be recorded in this file ([GEMINI.md](file:///Users/krr/Sources/roblox-watcher/GEMINI.md)).
+   - Keep [README.md](file:///Users/krr/Sources/roblox-watcher/README.md) up to date with user-facing features, test counts, and build/release flows by default — keep text condensed and on point, never overblown.
 4. **NO AUTOMATIC VERSION BUMPING & RELEASE_NOTES.md**:
    - **NEVER** bump the version automatically.
    - Always keep new technical additions and fixes under `## [Unreleased]` in [CHANGELOG.md](file:///Users/krr/Sources/roblox-watcher/CHANGELOG.md) and wait for explicit instruction from the user before bumping `VERSION` or running `./bump.sh`.
