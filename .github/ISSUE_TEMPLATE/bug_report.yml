@@ -9,7 +9,7 @@ body:
         Thanks for reporting a bug! **A log file (`watcher.jsonl`) is required** for all bug reports so we can inspect the app version, active settings, OCR detections, and actions.
 
         **How to get your log file:**
-        1. Click the **Download** icon in the **Activity Log** panel (`watcher.jsonl`), **or**
+        1. In the **Live Activity Stream** panel, click the **`💾 Download`** button to save `watcher.jsonl`, **or**
         2. Copy `~/Library/Application Support/RobloxWatcher/watcher.jsonl` in Finder (`Cmd+Shift+G`).
         > Tip: If GitHub rejects the `.jsonl` extension on upload, rename it to `watcher.jsonl.txt` or compress it as `.zip`.
 
@@ -61,7 +61,7 @@ body:
     id: log_file
     attributes:
       label: Log File (watcher.jsonl)
-      description: Drag and drop your `watcher.jsonl` (or `.txt`/`.zip`) file here, or paste the relevant log lines.
+      description: Use the **`💾 Download`** button in **Live Activity Stream**, then drag and drop `watcher.jsonl` (or `.txt`/`.zip`) here, or paste the relevant log lines.
       placeholder: "Drop watcher.jsonl.txt / watcher.zip here..."
     validations:
       required: true
