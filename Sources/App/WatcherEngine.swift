@@ -28,6 +28,7 @@ public class WatcherManager {
     public var lastActionTimestamp: Date = .distantPast
     public var recognizedTargets: [RecognizedTargetInfo] = []
     public var lastClickedTarget: RecognizedTargetInfo? = nil
+    private var activeLoggedTargetKeys: Set<String> = []
     public var onStateChanged: (() -> Void)? = nil
     
     public init() { lastKnownPlaceId = config.placeId }
@@ -78,6 +79,7 @@ public class WatcherManager {
         shouldStop = true
         isRunning = false
         sessionStartTimestamp = nil
+        activeLoggedTargetKeys.removeAll()
         onStateChanged?()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             PowerService.shared.disableSleepPrevention()
@@ -99,6 +101,15 @@ public class WatcherManager {
             guard let self = self else { return }
             guard let win = WindowService.findRobloxWindow() else { self.appendLog("\(WindowService.logTimestamp()) [Warning] Test Jump skipped: Roblox window not found."); return }
             InputService.clickRobloxCenterInBackground(bounds: win.bounds, pid: win.ownerPID) { self.appendLog($0) }
+        }
+    }
+    
+    private func recordCycleTarget(kind: String, label: String, crop: String, norm: CGPoint, logMessage: String, into cycleTargets: inout [RecognizedTargetInfo], keys: inout Set<String>) {
+        cycleTargets.append(RecognizedTargetInfo(kind: kind, label: label, cropBase64: crop, normPoint: norm))
+        let key = "\(kind):\(label)"
+        keys.insert(key)
+        if !activeLoggedTargetKeys.contains(key) {
+            appendLog(logMessage, eventCropBase64: crop)
         }
     }
     
@@ -136,6 +147,7 @@ public class WatcherManager {
                         self.lastScanTimestamp = Date()
                         appendLog("\(logTime()) [OCR] Scanned Roblox window (\(Int(winBounds.width))x\(Int(winBounds.height))) in \(String(format: "%.1f", durationMs))ms: \(detectedItems.count) text segments")
                         var cycleTargets: [RecognizedTargetInfo] = []
+                        var currentTargetKeys: Set<String> = []
                         
                         // Crop Event Icon for Debug UI if enabled
                         if config.autoTeleportToEvent {
@@ -151,8 +163,7 @@ public class WatcherManager {
                                     self.latestEventCropBase64 = base64
                                     self.latestEventNormalizedCoords = norm
                                     self.latestEventMatchedText = refinedTarget.text
-                                    cycleTargets.append(RecognizedTargetInfo(kind: "event", label: refinedTarget.text, cropBase64: base64, normPoint: norm))
-                                    appendLog("\(logTime()) [Event Icon] Recognized \"\(refinedTarget.text)\" on UI (icon logged to file)", eventCropBase64: base64)
+                                    recordCycleTarget(kind: "event", label: refinedTarget.text, crop: base64, norm: norm, logMessage: "\(logTime()) [Event Icon] Recognized \"\(refinedTarget.text)\" on UI (icon logged to file)", into: &cycleTargets, keys: &currentTargetKeys)
                                 }
                             } else {
                                 (self.latestEventCropBase64, self.latestEventNormalizedCoords, self.latestEventMatchedText) = (nil, nil, nil)
@@ -166,8 +177,7 @@ public class WatcherManager {
                             reconnectBox = btn.boundingBox; isDisconnected = true; matchedKeyword = "\"\(btn.text)\" button"
                             if let rCrop = VisionService.cropBase64(from: screenImage, boundingBox: btn.boundingBox) {
                                 let norm = CGPoint(x: btn.boundingBox.midX, y: 1.0 - btn.boundingBox.midY)
-                                cycleTargets.append(RecognizedTargetInfo(kind: "reconnect", label: btn.text, cropBase64: rCrop, normPoint: norm))
-                                appendLog("\(logTime()) [Reconnect] Recognized \"\(btn.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", eventCropBase64: rCrop)
+                                recordCycleTarget(kind: "reconnect", label: btn.text, crop: rCrop, norm: norm, logMessage: "\(logTime()) [Reconnect] Recognized \"\(btn.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", into: &cycleTargets, keys: &currentTargetKeys)
                             }
                         }
                         if let item = detectedItems.first(where: { WatcherClassifier.isFatalDisconnect(text: $0.text, disconnectKeywords: config.disconnectKeywords, ignorePhrases: config.ignorePhrases) }) {
@@ -175,17 +185,15 @@ public class WatcherManager {
                             if matchedKeyword.isEmpty { matchedKeyword = item.text }
                             if let dCrop = VisionService.cropBase64(from: screenImage, boundingBox: item.boundingBox) {
                                 let norm = CGPoint(x: item.boundingBox.midX, y: 1.0 - item.boundingBox.midY)
-                                cycleTargets.append(RecognizedTargetInfo(kind: "disconnect", label: item.text, cropBase64: dCrop, normPoint: norm))
-                                appendLog("\(logTime()) [Disconnect] Recognized \"\(item.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", eventCropBase64: dCrop)
+                                recordCycleTarget(kind: "disconnect", label: item.text, crop: dCrop, norm: norm, logMessage: "\(logTime()) [Disconnect] Recognized \"\(item.text)\" at (\(Int(winBounds.origin.x + norm.x * winBounds.width)), \(Int(winBounds.origin.y + norm.y * winBounds.height))) (icon logged to file)", into: &cycleTargets, keys: &currentTargetKeys)
                             }
                         }
-                        var merged = self.recognizedTargets.map { RecognizedTargetInfo(kind: $0.kind, label: $0.label, cropBase64: $0.cropBase64, normPoint: $0.normPoint, isHistorical: true) }
+                        activeLoggedTargetKeys = currentTargetKeys
+                        var historical = self.recognizedTargets.map { RecognizedTargetInfo(kind: $0.kind, label: $0.label, cropBase64: $0.cropBase64, normPoint: $0.normPoint, isHistorical: true) }
                         for t in cycleTargets {
-                            merged.removeAll { $0.kind == t.kind && $0.label == t.label }
-                            merged.append(t)
+                            historical.removeAll { $0.kind == t.kind && $0.label == t.label }
                         }
-                        if merged.count > 6 { merged.removeFirst(merged.count - 6) }
-                        self.recognizedTargets = merged
+                        self.recognizedTargets = Array((cycleTargets + historical).prefix(6))
                         
                         if isDisconnected {
                             stats.totalGameRestarts += 1

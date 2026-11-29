@@ -902,7 +902,8 @@
             const testBtn = (t.kind === 'event' && isActive)
               ? `<button type="button" onclick="triggerEventTestClick(this)" class="ml-1 px-2 py-1 rounded-lg bg-dark-850 border border-slate-700 hover:border-cyan-500/50 hover:bg-slate-800 text-[10px] font-mono font-bold text-cyan-300 transition-all active:scale-95 cursor-pointer shrink-0">⚡ Test Click</button>`
               : '';
-            const cardCls = isActive ? 'border-slate-700/90 opacity-100' : 'border-slate-800/60 opacity-60';
+            const activeRing = t.kind === 'reconnect' ? 'border-amber-500/60 shadow-[0_0_12px_rgba(245,158,11,0.12)]' : t.kind === 'disconnect' ? 'border-rose-500/60 shadow-[0_0_12px_rgba(244,63,94,0.12)]' : 'border-cyan-500/60 shadow-[0_0_12px_rgba(34,211,238,0.12)]';
+            const cardCls = isActive ? `${activeRing} opacity-100` : 'border-slate-800/60 opacity-55';
             return `<div class="flex items-center gap-2 bg-dark-900/90 border ${cardCls} rounded-xl px-2.5 py-1.5 shrink-0">
               <div class="relative w-[54px] h-[54px] rounded-lg bg-dark-950 border border-slate-700/80 overflow-hidden flex items-center justify-center shrink-0">
                 <img src="data:image/png;base64,${t.cropBase64}" class="w-full h-full object-contain" />
